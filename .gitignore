@@ -16,6 +16,8 @@ deploy/milvus/user.yaml
 agent-service/.venv/
 agent-service/notebooks/
 agent-service/data/
+# 个人测试文件，不纳入版本库
+agent-service/app/test.py
 __pycache__/
 *.py[cod]
 .pytest_cache/
