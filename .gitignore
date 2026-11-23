@@ -1,0 +1,30 @@
+# ===== 环境变量与密钥（本地配置，禁止上传） =====
+.env
+.env.local
+.env.*.local
+!.env.example
+**/settings.local.json
+
+# ===== Milvus 本地配置（含 API Key） =====
+deploy/milvus/user.yaml
+
+# ===== IDE / 工具本地配置 =====
+.idea/
+.claude/
+
+# ===== 后端 =====
+agent-service/.venv/
+agent-service/notebooks/
+agent-service/data/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# ===== 前端 =====
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
