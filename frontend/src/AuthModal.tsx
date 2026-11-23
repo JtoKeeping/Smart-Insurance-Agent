@@ -35,12 +35,13 @@ export function AuthModal({
       centered
     >
       <div className="auth-modal__header">
-        <h2>欢迎来到安心保</h2>
-        <p>登录后可使用智能顾问服务</p>
+        <p className="eyebrow">演示登录 / DEMO</p>
+        <h2>欢迎使用智能保险顾问Agent</h2>
+        <p>登录后即可与顾问对话、保存保险方案</p>
       </div>
       <Form<AuthFormValues>
         layout="vertical"
-        initialValues={{ username: 'heima', password: '123456' }}
+        initialValues={{ username: 'Barm', password: '123' }}
         onFinish={submit}
         requiredMark={false}
       >
@@ -54,7 +55,7 @@ export function AuthModal({
         <Form.Item
           label="密码"
           name="password"
-          rules={[{ required: true, min: 6, message: '密码至少需要 6 位' }]}
+          rules={[{ required: true, min: 3, message: '密码至少需要 3 位' }]}
         >
           <Input.Password prefix={<LockOutlined />} size="large" readOnly />
         </Form.Item>

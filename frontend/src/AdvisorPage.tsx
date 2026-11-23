@@ -1,7 +1,6 @@
 import {
   ArrowLeftOutlined,
   CheckCircleOutlined,
-  CustomerServiceOutlined,
   DeleteOutlined,
   EditOutlined,
   MessageOutlined,
@@ -13,6 +12,7 @@ import {
   StopOutlined,
 } from '@ant-design/icons';
 import { Alert, Button, Drawer, Empty, Input, Modal, Popconfirm, Spin } from 'antd';
+import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { attachInfoToLastAssistantMessage, normalizeAdditionalInfo } from './additionalInfo';
@@ -26,6 +26,7 @@ import {
   renameChatThread,
   streamChat,
 } from './api';
+import { Brand, BrandMark } from './Brand';
 import { formatCategoryLabel } from './categoryLabels';
 import { MarkdownMessage } from './MarkdownMessage';
 import type { AdditionalInfo, AdditionalPolicy, AdditionalProduct, AuthSession, ClauseSource, PlanInterrupt } from './types';
@@ -44,6 +45,12 @@ interface ApplyProductTarget {
   itemId: string;
 }
 
+const QUICK_PROMPTS = [
+  '30岁，有医保，预算每年3000元，想看看医疗险和重疾险',
+  '给孩子买一份意外险，有什么建议？',
+  '帮我讲清楚百万医疗险和重疾险的区别',
+];
+
 export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct }: AdvisorPageProps) {
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -61,6 +68,7 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct 
   const [selectedSource, setSelectedSource] = useState<SelectedSource | null>(null);
   const [planItemStatuses, setPlanItemStatuses] = useState<Record<string, ProductPlanStatus>>({});
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<TextAreaRef>(null);
   const userId = session.user.id;
   const planIdsKey = useMemo(
     () => collectPlanIds(messages, pendingInterrupt).join('|'),
@@ -332,12 +340,11 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct 
     <div className="advisor-page">
       <header className="advisor-header">
         <div className="brand">
-          <span className="brand__mark"><SafetyCertificateOutlined /></span>
-          <span><strong>安心保</strong><small>智能顾问</small></span>
+          <Brand subtitle="在线咨询" />
         </div>
         <div>
           <span>{session.user.displayName || session.user.username}</span>
-          <Button icon={<ArrowLeftOutlined />} onClick={onBack}>返回商城</Button>
+          <Button icon={<ArrowLeftOutlined />} onClick={onBack}>返回首页</Button>
         </div>
       </header>
       <main className="advisor-workspace">
@@ -347,7 +354,9 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct 
           </Button>
           <div className="thread-list">
             {loadingThreads ? <Spin /> : null}
-            {!loadingThreads && threads.length === 0 ? <Empty description="暂无会话" /> : null}
+            {!loadingThreads && threads.length === 0 ? (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />
+            ) : null}
             {threads.map((thread) => (
               <div
                 className={thread.id === activeThreadId ? 'thread-item is-active' : 'thread-item'}
@@ -392,13 +401,31 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct 
               <div className="chat-loading"><Spin /></div>
             ) : messages.length === 0 ? (
               <div className="chat-empty">
-                <CustomerServiceOutlined />
-                <h1>你好，我是安心保智能顾问</h1>
+                <span className="chat-empty__mark"><BrandMark size={56} /></span>
+                <p className="eyebrow">保障咨询 / ADVISOR</p>
+                <h1>你好，我是你的保险顾问</h1>
                 <p>告诉我你的年龄、职业、预算和关注的保障类型，我会协助你梳理保险方案。</p>
+                <div className="chat-empty__prompts">
+                  {QUICK_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => {
+                        setInput(prompt);
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
               </div>
             ) : (
               messages.map((message, index) => (
                 <div className={`chat-message chat-message--${message.role}`} key={`${message.role}-${index}`}>
+                  {message.role === 'assistant' ? (
+                    <span className="chat-avatar"><BrandMark size={30} /></span>
+                  ) : null}
                   <div>
                     {message.content ? (
                       <MessageContent
@@ -431,9 +458,10 @@ export function AdvisorPage({ session, onBack, onSessionExpired, onApplyProduct 
           </div>
           <div className="chat-composer">
             <Input.TextArea
+              ref={inputRef}
               value={input}
               autoSize={{ minRows: 1, maxRows: 4 }}
-              placeholder="描述你的保险需求，例如：30岁，有医保，预算每年3000元，想配置医疗险和重疾险"
+              placeholder="描述你的保障需求，例如：30 岁，有医保，预算每年 3000 元，想看看医疗险和重疾险"
               disabled={sending}
               onChange={(event) => setInput(event.target.value)}
               onPressEnter={(event) => {

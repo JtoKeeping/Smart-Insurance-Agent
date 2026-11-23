@@ -1,13 +1,13 @@
 import {
   CustomerServiceOutlined,
   LoginOutlined,
-  SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { Alert, Button, Empty, Modal, Segmented, Skeleton } from 'antd';
 import { useEffect, useState } from 'react';
 
 import { listProducts } from './api';
 import { AuthModal } from './AuthModal';
+import { Brand } from './Brand';
 import { CATEGORY_LABELS } from './categoryLabels';
 import { ProductCard } from './ProductCard';
 import type { AuthSession, InsuranceCategory, Product } from './types';
@@ -75,6 +75,10 @@ export function HomePage({
     openAuth(true);
   }
 
+  function browseProducts() {
+    document.getElementById('products')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function authenticated(nextSession: AuthSession) {
     onAuthenticated(nextSession);
     setAuthOpen(false);
@@ -86,13 +90,12 @@ export function HomePage({
     <div className="page-shell">
       <header className="site-header">
         <div className="site-header__inner">
-          <a className="brand" href="/" aria-label="安心保首页">
-            <span className="brand__mark"><SafetyCertificateOutlined /></span>
-            <span><strong>安心保</strong><small>保险优选平台</small></span>
+          <a className="brand" href="/" aria-label="智能保险顾问Agent 首页">
+            <Brand />
           </a>
           <nav className="site-nav" aria-label="主导航">
-            <a className="is-active" href="#products">保险产品</a>
-            <a href="#service">服务保障</a>
+            <a href="#products">产品目录</a>
+            <a href="#service">顾问服务</a>
           </nav>
           <div className="site-actions">
             {session ? (
@@ -101,30 +104,70 @@ export function HomePage({
                 <Button type="text" onClick={onLogout}>退出</Button>
               </>
             ) : (
-              <>
-                <Button type="text" icon={<LoginOutlined />} onClick={() => openAuth()}>
-                  登录
-                </Button>
-              </>
+              <Button type="text" icon={<LoginOutlined />} onClick={() => openAuth()}>
+                登录
+              </Button>
             )}
           </div>
         </div>
       </header>
 
       <main>
-        <section className="intro-band">
-          <div>
-            <h1>选对保障，更从容地面对生活</h1>
-            <p>汇集多家保险公司产品，按需求清晰比较，保费以实际试算结果为准。</p>
+        <section className="hero">
+          <div className="hero__inner">
+            <div className="hero__copy">
+              <p className="eyebrow">智能保障规划 / SMART INSURANCE AGENT</p>
+              <h1>
+                把复杂的保险，
+                <br />
+                讲清楚。
+              </h1>
+              <p className="hero__lede">
+                从需求梳理到方案确认，顾问会结合你的年龄、预算与已有保障，在多家保险产品之间给出可解释的建议，重要结论都能追溯到条款原文。
+              </p>
+              <div className="hero__actions">
+                <Button type="primary" size="large" icon={<CustomerServiceOutlined />} onClick={consult}>
+                  咨询保险顾问
+                </Button>
+                <Button size="large" onClick={browseProducts}>
+                  先看看产品
+                </Button>
+              </div>
+              <p className="hero__note">方案仅为参考，投保前请以保险合同条款为准</p>
+            </div>
+            <aside className="hero__aside" aria-label="顾问工作方式">
+              <p className="eyebrow eyebrow--muted">顾问工作方式</p>
+              <ol className="hero__steps">
+                <li>
+                  <span>01</span>
+                  <div>
+                    <strong>梳理需求</strong>
+                    <p>年龄、职业、预算与已有保障逐项确认</p>
+                  </div>
+                </li>
+                <li>
+                  <span>02</span>
+                  <div>
+                    <strong>横向比较</strong>
+                    <p>同类产品放在一起，看清保障范围与限制</p>
+                  </div>
+                </li>
+                <li>
+                  <span>03</span>
+                  <div>
+                    <strong>确认方案</strong>
+                    <p>组合建议可保存、可调整，随时继续投保</p>
+                  </div>
+                </li>
+              </ol>
+            </aside>
           </div>
-          <Button type="primary" ghost icon={<CustomerServiceOutlined />} onClick={consult}>
-            让顾问帮我选
-          </Button>
         </section>
 
         <section className="products-section" id="products">
           <div className="products-heading">
             <div>
+              <p className="eyebrow">产品目录 / CATALOG</p>
               <h2>保险产品</h2>
               <p>根据保障需求选择合适的产品类型</p>
             </div>
@@ -162,18 +205,35 @@ export function HomePage({
               ))}
             </div>
           ) : (
-            <Empty description="该类型暂时没有可展示的产品" />
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="该类型暂时没有可展示的产品" />
           )}
         </section>
 
-        <section className="service-strip" id="service">
-          <div><strong>多家产品</strong><span>覆盖常见保障需求</span></div>
-          <div><strong>信息清晰</strong><span>条款重点集中展示</span></div>
-          <div><strong>顾问协助</strong><span>按预算和需求组合建议</span></div>
+        <section className="principles" id="service">
+          <div className="principles__grid">
+            <div>
+              <span className="principles__index">01</span>
+              <h3>多家产品</h3>
+              <p>覆盖医疗、重疾、寿险与意外四类常见保障需求。</p>
+            </div>
+            <div>
+              <span className="principles__index">02</span>
+              <h3>信息清晰</h3>
+              <p>保障范围、限制条件与保费集中展示，减少误读。</p>
+            </div>
+            <div>
+              <span className="principles__index">03</span>
+              <h3>顾问协助</h3>
+              <p>按预算和家庭结构组合方案，并解释每一个选择。</p>
+            </div>
+          </div>
         </section>
       </main>
 
-      <footer className="site-footer">保险产品信息仅供参考，具体保障责任以保险合同和实际投保页面为准。</footer>
+      <footer className="site-footer">
+        <span>智能保险顾问 Agent</span>
+        保险产品信息仅供参考，具体保障责任以保险合同和实际投保页面为准。
+      </footer>
 
       <AuthModal
         open={authOpen}

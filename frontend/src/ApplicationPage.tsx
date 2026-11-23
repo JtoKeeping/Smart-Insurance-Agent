@@ -5,12 +5,12 @@ import {
   HeartOutlined,
   IdcardOutlined,
   PayCircleOutlined,
-  SafetyCertificateOutlined,
 } from '@ant-design/icons';
 import { Alert, Button, Steps } from 'antd';
 import { useState } from 'react';
 
 import { ApiError, markPlanItemInsured } from './api';
+import { Brand } from './Brand';
 import type { AuthSession } from './types';
 
 interface ApplicationPageProps {
@@ -61,8 +61,7 @@ export function ApplicationPage({ session, onBack, onSessionExpired }: Applicati
     <div className="application-page">
       <header className="advisor-header">
         <div className="brand">
-          <span className="brand__mark"><SafetyCertificateOutlined /></span>
-          <span><strong>安心保</strong><small>投保流程</small></span>
+          <Brand subtitle="投保流程" />
         </div>
         <div>
           <span>{session.user.displayName || session.user.username}</span>
