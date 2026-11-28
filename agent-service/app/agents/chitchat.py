@@ -33,7 +33,7 @@ class ChitChatWorkflow:
 
     def __init__(self):
         self.model = init_chat_model(
-            "deepseek-v4-flash",
+            "deepseek-flash",
             api_key=settings.llm.api_key,
             extra_body = {"thinking": {"type": "disabled"}}
         )
