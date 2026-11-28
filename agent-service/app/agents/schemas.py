@@ -2,6 +2,7 @@ from typing import Literal
 
 from langgraph.graph import MessagesState
 from pydantic import BaseModel, Field
+from dataclasses import dataclass
 
 # 路由意图常量
 Intent = Literal[
@@ -25,3 +26,9 @@ class InsuranceAgentState(MessagesState):
 
     previous_workflow: Intent
     active_workflow: Intent
+
+@dataclass(frozen=True)
+class InsuranceAgentContext:
+    """保险顾问Agent运行时上下文"""
+
+    user_id: int

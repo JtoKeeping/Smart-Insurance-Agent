@@ -7,6 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.chat_thread.repository import ChatThreadRepository
 from app.modules.chat_thread.exceptions import ChatThreadNotFound
 from .schema import ChatRequest
+from ...agents.schemas import InsuranceAgentContext
+from langgraph.types import Command
+
 
 
 class ChatService:
@@ -24,16 +27,23 @@ class ChatService:
             # 指定会话不属于当前用户
             raise ChatThreadNotFound()
 
-        # 2.组织消息
-        _input = {"messages": [HumanMessage(request.message)]}
+        # 1.准备输入：新消息 or 恢复中断
+        if request.decision:
+            _input = Command(resume=request.decision)
+        else:
+            _input = {"messages": [HumanMessage(request.message)]}
+
 
         # 3.组织config，实现会话记忆
-        config = {"configurable": {"thread_id": request.thread_id}}
+        config = {"configurable": {"thread_id": str(request.thread_id)}}
+
+        context = InsuranceAgentContext(user_id=user_id)
 
         # 4.调用Agent
         stream = await self.agent.astream_events(
             _input,
             config,
+            context=context,
             version="v3"
         )
 
@@ -47,5 +57,9 @@ class ChatService:
                     yield ServerSentEvent(data=data.text, event="message")
                 elif data.get('delta') and data['delta'].get('text'):
                     yield ServerSentEvent(data=data['delta'].get('text'), event="message")
+
+        interrupts = await stream.interrupts()
+        for item in interrupts:
+            yield ServerSentEvent(data=item.value, event="interrupt")
 
         yield ServerSentEvent(data="END", event="done")

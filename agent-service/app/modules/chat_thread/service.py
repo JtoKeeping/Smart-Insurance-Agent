@@ -1,6 +1,6 @@
 from uuid import UUID
-
-from langchain_core.messages import HumanMessage, AIMessage
+import json
+from langchain_core.messages import HumanMessage, AIMessage,ToolMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,6 +8,67 @@ from .exceptions import ChatThreadNotFound
 from .repository import ChatThreadRepository
 from .models import ChatThread
 from .schemas import ChatHistoryResponse, ChatMessageResponse
+
+CONFIRM_QUESTION = "是否确认保存这份保险推荐方案？"
+
+CATEGORY_LABELS = {
+    "medical": "百万医疗险",
+    "critical_illness": "重疾险",
+    "accident": "意外险",
+    "life": "寿险",
+}
+
+
+def _money(value) -> str:
+    if value is None or value == "":
+        return "-"
+    try:
+        return f"{float(value):,.0f}"
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def format_plan_preview(plan: dict) -> str:
+    """把 save_insurance_plan 的工具参数渲染成 Markdown 方案预览"""
+    if not isinstance(plan, dict) or not plan:
+        return ""
+
+    lines = [f"**方案：{plan.get('plan_name') or '保险方案'}**"]
+
+    if plan.get("summary"):
+        lines += ["", str(plan["summary"])]
+
+    items = plan.get("items") or []
+    if items:
+        lines += [
+            "",
+            "| 优先级 | 产品 | 险种 | 参考保费/年 | 推荐理由 |",
+            "|---|---|---|---|---|",
+        ]
+        total = 0.0
+        has_total = False
+        for item in items:
+            budget = item.get("annual_premium_budget")
+            try:
+                total += float(budget)
+                has_total = True
+            except (TypeError, ValueError):
+                pass
+
+            reason = str(item.get("recommendation_reason") or "").replace("|", "\\|").replace("\n", " ")
+            category = CATEGORY_LABELS.get(
+                str(item.get("category")), str(item.get("category") or "-")
+            )
+            lines.append(
+                f"| {item.get('priority', '-')} | {item.get('product_name') or '-'} "
+                f"| {category} | ¥{_money(budget)} | {reason or '-'} |"
+            )
+
+        if has_total:
+            lines += ["", f"**合计参考保费：¥{total:,.0f} / 年**"]
+
+    return "\n".join(lines)
+
 
 class ChatThreadService:
 
@@ -67,20 +128,76 @@ class ChatThreadService:
 
         # 3.封装历史消息
         messages = []
+
         for message in state_snapshot.values.get('messages', []):
-            # 判断类型，决定role
+            # 3.1.保存方案的工具消息出现的位置，就是用户确认的位置
+            if isinstance(message, ToolMessage) and message.name == "save_insurance_plan":
+                data = {}
+                if isinstance(message.content, str):
+                    try:
+                        data = json.loads(message.content)
+                    except Exception:
+                        data = {}
+                elif isinstance(message.content, dict):
+                    data = message.content
+
+                decision = data.get("user_decision")
+                # 兼容旧数据：没有 user_decision 时按 plan_id / 提示语判断
+                if not decision:
+                    raw_message = str(data.get("message", ""))
+                    if data.get("plan_id"):
+                        decision = {"action": "approve"}
+                    elif "取消" in raw_message:
+                        reason = raw_message.split("原因:", 1)[1].strip() if "原因:" in raw_message else ""
+                        decision = {"action": "reject", "reject_reason": reason}
+
+                if decision:
+                    messages.append(ChatMessageResponse(role="assistant", content=CONFIRM_QUESTION))
+                    if decision.get("action") == "approve":
+                        messages.append(ChatMessageResponse(role="user", content="确认保存保险方案"))
+                    else:
+                        reason = decision.get("reject_reason") or ""
+                        content = f"取消保存保险方案：{reason}" if reason else "取消保存保险方案"
+                        messages.append(ChatMessageResponse(role="user", content=content))
+                continue  # ToolMessage 本身不展示
+
+            # 3.2.用户消息
             if isinstance(message, HumanMessage):
-                role = "user"
-            elif isinstance(message, AIMessage):
-                role = "assistant"
-            else:
+                if message.text:
+                    messages.append(ChatMessageResponse(role="user", content=message.text))
                 continue
 
-            if message.text:
-                messages.append(ChatMessageResponse(role=role, content=message.text))
+            # 3.3.AI消息：如果带了 save_insurance_plan 调用，把方案预览合并进来
+            if isinstance(message, AIMessage):
+                content = message.text or ""
 
+                for call in (message.tool_calls or []):
+                    if call.get("name") != "save_insurance_plan":
+                        continue
+
+                    args = call.get("args") or {}
+                    if isinstance(args, str):
+                        try:
+                            args = json.loads(args)
+                        except Exception:
+                            args = {}
+
+                    preview = format_plan_preview(args.get("plan") or {})
+                    # 模型已经在正文里写过方案表格时不重复渲染
+                    if preview and "|---" not in content:
+                        content = f"{content}\n\n{preview}" if content else preview
+
+                if content:
+                    messages.append(ChatMessageResponse(role="assistant", content=content))
+
+        interrupt_value = (
+            state_snapshot.interrupts[0].value
+            if getattr(state_snapshot,"interrupts", None)
+            else None
+        )
 
         return ChatHistoryResponse(
             thread_id = thread_id,
-            messages = messages
+            messages = messages,
+            interrupt = interrupt_value,
         )
