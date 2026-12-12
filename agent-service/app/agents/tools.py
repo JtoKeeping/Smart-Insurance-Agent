@@ -53,7 +53,8 @@ async def retrieve_insurance_clause(
     Args:
         query: 需要从保险条款中查询的问题。
         k: 返回的文档的数量
-        product_id: 保险产品ID。
+        product_id: 保险产品ID，必须使用 query_candidate_products 返回的真实 id，
+            禁止根据产品名称中的数字猜测。
     """
 
     # 1.导入Retriever
