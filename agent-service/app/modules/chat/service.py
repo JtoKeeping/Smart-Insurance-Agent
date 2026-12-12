@@ -3,7 +3,7 @@ from langchain.messages import HumanMessage
 from langchain_core.messages import AIMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from langgraph.stream import CustomTransformer
 from app.modules.chat_thread.repository import ChatThreadRepository
 from app.modules.chat_thread.exceptions import ChatThreadNotFound
 from .schema import ChatRequest
@@ -39,24 +39,33 @@ class ChatService:
 
         context = InsuranceAgentContext(user_id=user_id)
 
-        # 4.调用Agent
+        # 4.调用Agent,使用v3协议获取异步事件流
         stream = await self.agent.astream_events(
             _input,
             config,
             context=context,
-            version="v3"
+            version="v3",
+            transformers=[CustomTransformer],
         )
 
-        # 5.返回结果
+        # 5.处理流式事件：文本增量、引用信息、中断
         async for event in stream:
             method = event['method']
-            # 判断事件类型，可以是messages、interrupts等等
+
             if method == 'messages':
                 data = event['params']['data'][0]
                 if isinstance(data, AIMessage):
-                    yield ServerSentEvent(data=data.text, event="message")
-                elif data.get('delta') and data['delta'].get('text'):
-                    yield ServerSentEvent(data=data['delta'].get('text'), event="message")
+                    if data.text:
+                        yield ServerSentEvent(data=data.text, event="message")
+                elif isinstance(data, dict):
+                    delta = data.get('delta') or {}
+                    if delta.get('text'):
+                        yield ServerSentEvent(data=delta['text'], event="message")
+
+            elif method == 'custom':
+                data = event['params']['data']
+                if isinstance(data, dict) and data.get('type') == 'additional_info':
+                    yield ServerSentEvent(data=data.get('data'), event="additional_info")
 
         interrupts = await stream.interrupts()
         for item in interrupts:

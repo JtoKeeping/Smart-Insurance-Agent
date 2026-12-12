@@ -1,3 +1,4 @@
+import json
 from decimal import Decimal
 
 from langchain.tools import tool,ToolRuntime
@@ -10,6 +11,8 @@ from app.modules.product.models import Product
 from app.modules.product.service import ProductService
 from app.rag.models import ParentChunk
 from app.modules.insurance_plan.service import InsurancePlanService
+from langgraph.config import get_stream_writer
+
 
 
 @tool
@@ -44,7 +47,7 @@ async def retrieve_insurance_clause(
     query: str,
     k: int,
     product_id: int
-):
+) -> str:
     """查询指定保险产品的条款内容。
 
     Args:
@@ -57,15 +60,27 @@ async def retrieve_insurance_clause(
     from app.rag import retriever
 
     # 2.检索
-    chunks: list[ParentChunk] = await retriever.retrieve(query, k, product_id)
+    chunks = await retriever.retrieve(query, k, product_id)
+    if not chunks:
+        return "没有查询到相关保险条款。"
 
-    # 3.把查询到的ParentChunk变成字符串
-    results = [
-        f"section_path: {chunk.section_path}\n content:{chunk.content}"
-        for chunk in chunks
-    ]
+    # 把model转换字典数据
+    sources = {
+        # 给文档编号，最终格式：{"ref-001": {"content": ""}}
+        f"ref-{i:03d}": {
+            "product_id": chunk.product_id,
+            "clause_name": chunk.clause_name,
+            "section_path": chunk.section_path,
+            "content": chunk.content,
+        }
+        for i, chunk in enumerate(chunks, start=1)
+    }
+    # 把sources写到自定义事件中
+    writer = get_stream_writer()
+    writer({"type": "additional_info", "data": sources})
 
-    return results
+    # 以JSON格式返回
+    return json.dumps(sources, ensure_ascii=False)
 
 
 @tool
