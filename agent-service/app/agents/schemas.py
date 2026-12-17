@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal,Any, Annotated
 
 from langgraph.graph import MessagesState
 from pydantic import BaseModel, Field
@@ -14,6 +14,22 @@ Intent = Literal[
 ]
 
 
+AdditionalInfo = dict[str, Any]
+
+
+def merge_additional_info(
+    left: dict[str, AdditionalInfo],
+    right: dict[str, AdditionalInfo],
+) -> dict[str, AdditionalInfo]:
+    """按照AI消息id合并引用信息"""
+    if not left:
+        return right or {}
+    if not right:
+        return left
+    return {**left, **right}
+
+
+
 class RouteResult(BaseModel):
     """意图识别结果"""
 
@@ -26,6 +42,12 @@ class InsuranceAgentState(MessagesState):
 
     previous_workflow: Intent
     active_workflow: Intent
+    additional_info: Annotated[ # 记录AI回答中的引用来源信息
+        dict[str, AdditionalInfo],
+        merge_additional_info
+    ]
+
+
 
 @dataclass(frozen=True)
 class InsuranceAgentContext:

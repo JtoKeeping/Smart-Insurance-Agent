@@ -1,5 +1,6 @@
 from uuid import UUID
 import json
+import re
 from langchain_core.messages import HumanMessage, AIMessage,ToolMessage
 from langgraph.graph.state import CompiledStateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -125,11 +126,24 @@ class ChatThreadService:
         # 2.查询会话历史
         config = {"configurable": {"thread_id": thread_id}}
         state_snapshot = await self.agent.aget_state(config)
+        additional_infos = state_snapshot.values.get("additional_info") or {}
+
 
         # 3.封装历史消息
         messages = []
+        pending_sources: dict = {}
 
         for message in state_snapshot.values.get('messages', []):
+            # 3.0.条款检索的工具消息：旧会话没有保存 additional_info 时，用它兜底回填
+            if isinstance(message, ToolMessage) and message.name == "retrieve_insurance_clause":
+                try:
+                    data = json.loads(message.content) if isinstance(message.content, str) else message.content
+                except Exception:
+                    data = {}
+                if isinstance(data, dict):
+                    pending_sources.update(data)
+                continue
+
             # 3.1.保存方案的工具消息出现的位置，就是用户确认的位置
             if isinstance(message, ToolMessage) and message.name == "save_insurance_plan":
                 data = {}
@@ -188,7 +202,18 @@ class ChatThreadService:
                         content = f"{content}\n\n{preview}" if content else preview
 
                 if content:
-                    messages.append(ChatMessageResponse(role="assistant", content=content))
+                    info = additional_infos.get(message.id)
+                    # 兼容旧会话：从工具消息里回填引用信息
+                    if pending_sources and re.search(r"\[ref-[^\]]+\]", content):
+                        if not info:
+                            info = dict(pending_sources)
+                        pending_sources.clear()
+                    messages.append(
+                        ChatMessageResponse(
+                            role="assistant",
+                            content=content,
+                            additional_info=info,
+                        ))
 
         interrupt_value = (
             state_snapshot.interrupts[0].value

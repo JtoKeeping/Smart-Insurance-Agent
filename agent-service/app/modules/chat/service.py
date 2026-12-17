@@ -1,4 +1,5 @@
 from fastapi.sse import ServerSentEvent
+from collections.abc import AsyncIterator
 from langchain.messages import HumanMessage
 from langchain_core.messages import AIMessage
 from langgraph.graph.state import CompiledStateGraph
@@ -9,6 +10,7 @@ from app.modules.chat_thread.exceptions import ChatThreadNotFound
 from .schema import ChatRequest
 from ...agents.schemas import InsuranceAgentContext
 from langgraph.types import Command
+from app.agents.schemas import AdditionalInfo
 
 
 
@@ -18,7 +20,11 @@ class ChatService:
         self.agent = agent
         self.repository = ChatThreadRepository(session)
 
-    async def chat_stream(self, user_id: int, request: ChatRequest):
+    async def chat_stream(
+        self,
+        user_id: int,
+        request: ChatRequest
+    ) -> AsyncIterator[ServerSentEvent]:
         """实现Agent流式对话的函数"""
 
         # 1.校验，判断当前thread_id是否属于当前用户
@@ -48,6 +54,11 @@ class ChatService:
             transformers=[CustomTransformer],
         )
 
+        # 记录AIMessage的ID和引用信息
+        final_message_id: str | None = None
+        additional_info: AdditionalInfo = {}
+
+
         # 5.处理流式事件：文本增量、引用信息、中断
         async for event in stream:
             method = event['method']
@@ -58,17 +69,29 @@ class ChatService:
                     if data.text:
                         yield ServerSentEvent(data=data.text, event="message")
                 elif isinstance(data, dict):
+                    if data.get('event') == 'message-start' and data.get('id'):
+                        final_message_id = data.get('id')
                     delta = data.get('delta') or {}
                     if delta.get('text'):
                         yield ServerSentEvent(data=delta['text'], event="message")
 
-            elif method == 'custom':
+            if method == 'custom':
                 data = event['params']['data']
                 if isinstance(data, dict) and data.get('type') == 'additional_info':
+                    additional_info = data.get('data', {})
                     yield ServerSentEvent(data=data.get('data'), event="additional_info")
+
 
         interrupts = await stream.interrupts()
         for item in interrupts:
             yield ServerSentEvent(data=item.value, event="interrupt")
+
+        if final_message_id and additional_info:
+            await self.agent.aupdate_state(
+                config,
+                {'additional_info': {final_message_id: additional_info}}
+            )
+
+
 
         yield ServerSentEvent(data="END", event="done")
